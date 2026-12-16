@@ -3,7 +3,12 @@ name: Seguimiento de precios
 on:
   schedule:
     - cron: "17 12 * * *"   # todos los días ~09:17 hora de Chile
-  workflow_dispatch: {}      # botón "Run workflow" para correrlo a mano
+  workflow_dispatch:         # botón "Run workflow" para correrlo a mano
+    inputs:
+      test_email:
+        description: "Solo enviar un correo de prueba"
+        type: boolean
+        default: false
 
 permissions:
   contents: write            # para guardar data/history.csv en el repo
@@ -30,11 +35,13 @@ jobs:
           LIST_URL: ${{ vars.LIST_URL }}
           MIN_HISTORY_DAYS: ${{ vars.MIN_HISTORY_DAYS || '7' }}
           MIN_DROP_PCT: ${{ vars.MIN_DROP_PCT || '0' }}
+          TEST_EMAIL: ${{ inputs.test_email && '1' || '' }}
           TZ: America/Santiago
         run: |
           if [ -z "$LIST_URL" ]; then unset LIST_URL; fi
           python tracker.py
       - name: Guardar historial
+        if: ${{ !inputs.test_email }}
         run: |
           git config user.name "price-tracker-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -296,8 +296,10 @@ def build_report(history: list[dict], books: list[Book], today: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def send_email(drops: list[dict], today: str) -> None:
+def send_email(drops: list[dict], today: str, test: bool = False) -> None:
     subject = f"📚 Baja real de precio en {len(drops)} libro(s) de Buscalibre"
+    if test:
+        subject = "[PRUEBA] " + subject
     body = [f"Precios más bajos que cualquier valor registrado antes ({today}):", ""]
     for d in drops:
         b = d["book"]
@@ -309,11 +311,15 @@ def send_email(drops: list[dict], today: str) -> None:
         if b.list_price:
             body.append(f"  La tienda dice que antes costaba {clp(b.list_price)}")
         body += [f"  {b.url}", ""]
+    if test:
+        body = ["ESTO ES UNA PRUEBA: el precio es inventado (10% menos que el real).", ""] + body
     text = "\n".join(body)
     print(text)
 
     user, password, to = (os.environ.get(k) for k in ("SMTP_USER", "SMTP_PASSWORD", "EMAIL_TO"))
     if not (user and password and to):
+        if test:
+            raise RuntimeError("Faltan los secretos SMTP_USER / SMTP_PASSWORD / EMAIL_TO")
         print("SMTP_USER / SMTP_PASSWORD / EMAIL_TO no configurados: no se envía correo.")
         return
     msg = EmailMessage()
@@ -327,8 +333,25 @@ def send_email(drops: list[dict], today: str) -> None:
     print(f"Correo enviado a {to}")
 
 
+def send_test_email(today: str) -> int:
+    """Envía un aviso de ejemplo (con un libro del historial) para probar el correo."""
+    history = load_history()
+    if history:
+        r = history[-1]
+        price = int(r["price"])
+        book = Book(r["book_id"], r["title"], r["url"], int(price * 0.9), None)
+    else:
+        price, book = 10000, Book("0", "Libro de ejemplo", LIST_URL, 9000, None)
+    drop = {"book": book, "prev_min": price, "prev_min_date": r["date"] if history else today,
+            "prev_max": price, "pct": 10.0, "days": 0}
+    send_email([drop], today, test=True)
+    return 0
+
+
 def main() -> int:
     today = os.environ.get("TODAY", date.today().isoformat())
+    if os.environ.get("TEST_EMAIL", "").lower() in ("1", "true"):
+        return send_test_email(today)
     books = scrape()
     if not any(b.price is not None for b in books):
         print("No se pudo leer ningún precio.", file=sys.stderr)
